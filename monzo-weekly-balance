@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+
+source .env
+
+if [[ -f refresh_token ]]; then
+	refresh_token=$(<refresh_token)
+else
+	echo "refresh_token does not exist"
+	exit 1
+fi
+
+token_response=$(http --form POST "https://api.monzo.com/oauth2/token" \
+    "grant_type=refresh_token" \
+    "client_id=$CLIENT_ID" \
+    "client_secret=$CLIENT_SECRET" \
+	"refresh_token=$refresh_token")
+
+refresh_token=$(echo $token_response | jq -r '.refresh_token')
+access_token=$(echo $token_response | jq -r '.access_token')
+
+echo $refresh_token > refresh_token
+
+# Create feed item
+
+http --form POST "https://api.monzo.com/feed" \
+    "Authorization: Bearer $access_token" \
+    "account_id=$ACCOUNT_ID" \
+    "type=basic" \
+    "params[title]=Weekly Balance Setter" \
+    "params[image_url]=rugmj.dev/favicon.ico" > /dev/null
+
+# check balance
+
+balance_response=$(http "https://api.monzo.com/balance" \
+    "Authorization: Bearer $access_token" \
+	"account_id==$ACCOUNT_ID")
+
+current_balance=$(echo $balance_response | jq '.balance')
+
+# move current balance to savings
+
+dedupe_id=$(openssl rand -hex 16)
+amount=$current_balance
+
+http --form PUT "https://api.monzo.com/pots/$SAVINGS_POT_ID/deposit" \
+    "Authorization: Bearer $access_token" \
+    "source_account_id=$ACCOUNT_ID" \
+    "amount=$amount" \
+    "dedupe_id=$dedupe_id" > /dev/null
+
+
+# withdraw £30 from savings
+
+dedupe_id=$(openssl rand -hex 16)
+
+http --form PUT "https://api.monzo.com/pots/$SAVINGS_POT_ID/withdraw" \
+    "Authorization: Bearer $access_token" \
+    "destination_account_id=$ACCOUNT_ID" \
+    "amount=$WEEKLY_AMOUNT" \
+    "dedupe_id=$dedupe_id" > /dev/null

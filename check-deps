@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+
+check_command() {
+    if command -v "$1" >/dev/null 2>&1; then
+        echo "$1 found"
+    else
+        echo "$1 not found"
+        exit 1
+    fi
+}
+
+commands=("http" "jq" "awk" "openssl" "dirname")
+
+for cmd in "${commands[@]}"; do
+    check_command "$cmd"
+done
